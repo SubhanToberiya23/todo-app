@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Modified Todo App — Firebase Auth + Realtime DB</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #72C2FF;  /* blue bg */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+      width: 100%;
+      max-width: 400px;
+    }
+    h1 { text-align: center; color: #333; margin: 6px 0 14px; }
+    .muted { color: #666; font-size: 13px; text-align:center; margin-bottom:12px; }
+    .input-section { display: flex; margin-bottom: 12px; gap:8px; }
+    #task-input { flex:1; padding:10px; border:1px solid #ccc; border-radius:4px; }
+    #add-btn { padding:10px 15px; background-color:#28a745; color:white; border:none; border-radius:4px; cursor:pointer; }
+    #add-btn:hover { background-color:#218838; }
+    #task-list { list-style:none; padding:0; margin:8px 0 0 0; max-height:300px; overflow:auto; }
+    .task-item { display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid #eee; }
+    .task-item.completed { text-decoration:line-through; color:#888; }
+    .task-text { flex:1; margin-right:8px; cursor:pointer; }
+    .delete-btn { background:#dc3545; color:white; border:none; padding:6px 8px; border-radius:4px; cursor:pointer; }
+    .delete-btn:hover { background:#c82333; }
+    .hidden { display:none; }
+    .center { text-align:center; }
+    .small { font-size:13px; color:#555; }
+    .btn-ghost { background:transparent; border:1px solid #ccc; padding:8px 10px; border-radius:6px; cursor:pointer; }
+    .auth-row { display:flex; gap:8px; margin-bottom:8px; }
+    label { font-size:13px; display:block; margin-bottom:6px; color:#333; }
+    input[type="text"], input[type="email"], input[type="password"] { width:100%; padding:8px; border:1px solid #ccc; border-radius:6px; box-sizing:border-box; }
+    .top-actions { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  </style>
+</head>
+<body>
+  <div class="container" id="app">
+
+    <!-- AUTH AREA -->
+    <div id="authArea">
+      <h1>📝 Modified Todo App</h1>
+      <div class="muted">Signup / Signin with <strong>Gmail</strong> only</div>
+
+      <div id="signupForm">
+        <label>Username</label>
+        <input id="suUsername" type="text" placeholder="e.g. Ali Khan" />
+        <label>Email (must be @gmail.com)</label>
+        <input id="suEmail" type="email" placeholder="you@gmail.com" />
+        <label>Password (min 6 chars)</label>
+        <input id="suPassword" type="password" placeholder="password" />
+        <div style="height:10px"></div>
+        <div class="auth-row">
+          <button id="btnSignup" class="btn-ghost">Sign up</button>
+          <button id="btnShowSignin" class="btn-ghost">Already have account? Sign in</button>
+        </div>
+        <div id="authMsg" class="small center" style="height:18px;margin-top:6px"></div>
+      </div>
+
+      <div id="signinForm" class="hidden">
+        <label>Email</label>
+        <input id="siEmail" type="email" placeholder="you@gmail.com" />
+        <label>Password</label>
+        <input id="siPassword" type="password" placeholder="password" />
+        <div style="height:10px"></div>
+        <div class="auth-row">
+          <button id="btnSignin" class="btn-ghost">Sign in</button>
+          <button id="btnShowSignup" class="btn-ghost">Create account</button>
+        </div>
+        <div id="authMsg2" class="small center" style="height:18px;margin-top:6px"></div>
+      </div>
+
+    </div>
+
+    <!-- TODO AREA -->
+    <div id="todoArea" class="hidden">
+      <div class="top-actions">
+        <div>
+          <strong id="welcomeName">Welcome</strong>
+          <div class="small" id="userEmail"></div>
+        </div>
+        <div>
+          <button id="btnSignout" class="btn-ghost">Sign out</button>
+        </div>
+      </div>
+
+      <div class="input-section">
+        <input type="text" id="task-input" placeholder="Enter a task..." />
+        <button id="add-btn">Add</button>
+      </div>
+
+      <ul id="task-list"></ul>
+      <div style="height:10px"></div>
+      <div class="small center">Todos sync in realtime for your account.</div>
+    </div>
+
+  </div>
+
+  <!-- Firebase (compat for simple example) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <script>
+    // ---------- YOUR FIREBASE CONFIG ----------
+    const firebaseConfig = {
+      apiKey: "AIzaSyD9N6F05WP8TeK59_9X9cZ8qMM7tlVjP5w",
+      authDomain: "todo-application-5b40b.firebaseapp.com",
+      // --- ADDED databaseURL for Realtime DB (required) ---
+      databaseURL: "https://todo-application-5b40b-default-rtdb.firebaseio.com/",
+      projectId: "todo-application-5b40b",
+      storageBucket: "todo-application-5b40b.firebasestorage.app",
+      messagingSenderId: "673050294663",
+      appId: "1:673050294663:web:0cee95c190b8eb36df3b22",
+      measurementId: "G-CHX4FE24KC"
+    };
+    // -----------------------------------------
+
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    // UI refs
+    const signupForm = document.getElementById('signupForm');
+    const signinForm = document.getElementById('signinForm');
+    const btnShowSignin = document.getElementById('btnShowSignin');
+    const btnShowSignup = document.getElementById('btnShowSignup');
+    const btnSignup = document.getElementById('btnSignup');
+    const btnSignin = document.getElementById('btnSignin');
+    const authMsg = document.getElementById('authMsg');
+    const authMsg2 = document.getElementById('authMsg2');
+    const authArea = document.getElementById('authArea');
+    const todoArea = document.getElementById('todoArea');
+    const welcomeName = document.getElementById('welcomeName');
+    const userEmailEl = document.getElementById('userEmail');
+    const btnSignout = document.getElementById('btnSignout');
+    const btnAdd = document.getElementById('add-btn');
+    const taskInput = document.getElementById('task-input');
+    const taskList = document.getElementById('task-list');
+
+    // Toggle forms
+    btnShowSignin.addEventListener('click', ()=>{ signupForm.classList.add('hidden'); signinForm.classList.remove('hidden'); clearAuthMsgs(); });
+    btnShowSignup.addEventListener('click', ()=>{ signinForm.classList.add('hidden'); signupForm.classList.remove('hidden'); clearAuthMsgs(); });
+
+    function clearAuthMsgs(){ authMsg.textContent=''; authMsg2.textContent=''; }
+
+    function showMsg(el, txt, isError){
+      el.textContent = txt;
+      if(isError) el.style.color = '#b91c1c'; else el.style.color = '#166534';
+      setTimeout(()=>{ el.textContent=''; }, 4500);
+    }
+
+    // Signup
+    btnSignup.addEventListener('click', async ()=>{
+      const username = document.getElementById('suUsername').value.trim();
+      const email = document.getElementById('suEmail').value.trim();
+      const password = document.getElementById('suPassword').value;
+      if(!username) return showMsg(authMsg,'Enter username',true);
+      if(!email) return showMsg(authMsg,'Enter email',true);
+      if(!email.toLowerCase().endsWith('@gmail.com')) return showMsg(authMsg,'Use a @gmail.com address',true);
+      if(!password || password.length < 6) return showMsg(authMsg,'Password must be at least 6 chars',true);
+
+      try{
+        const cred = await auth.createUserWithEmailAndPassword(email,password);
+        const user = cred.user;
+        // set displayName
+        await user.updateProfile({ displayName: username });
+        // save basic profile in Realtime DB
+        await db.ref('users/' + user.uid + '/profile').set({
+          username: username,
+          email: user.email,
+          createdAt: Date.now()
+        });
+        showMsg(authMsg,'Account created — signed in', false);
+      }catch(err){
+        showMsg(authMsg, err.message || 'Signup failed', true);
+      }
+    });
+
+    // Signin
+    btnSignin.addEventListener('click', async ()=>{
+      const email = document.getElementById('siEmail').value.trim();
+      const password = document.getElementById('siPassword').value;
+      if(!email) return showMsg(authMsg2,'Enter email',true);
+      if(!email.toLowerCase().endsWith('@gmail.com')) return showMsg(authMsg2,'Use a @gmail.com address',true);
+      if(!password) return showMsg(authMsg2,'Enter password',true);
+
+      try{
+        await auth.signInWithEmailAndPassword(email,password);
+        showMsg(authMsg2,'Signed in', false);
+      }catch(err){
+        showMsg(authMsg2, err.message || 'Signin failed', true);
+      }
+    });
+
+    // Signout
+    btnSignout.addEventListener('click', ()=> auth.signOut());
+
+    // Auth state
+    let todosRef = null;
+    auth.onAuthStateChanged(user => {
+      if(user){
+        // show todo area
+        authArea.classList.add('hidden');
+        todoArea.classList.remove('hidden');
+        welcomeName.textContent = user.displayName || 'User';
+        userEmailEl.textContent = user.email || '';
+
+        // listen to this user's todos
+        if(todosRef) todosRef.off();
+        todosRef = db.ref('todos/' + user.uid);
+        todosRef.on('value', snapshot => {
+          const data = snapshot.val() || {};
+          renderTodos(data);
+        });
+
+      }else{
+        // show auth area
+        authArea.classList.remove('hidden');
+        todoArea.classList.add('hidden');
+        welcomeName.textContent = '';
+        userEmailEl.textContent = '';
+        if(todosRef) { todosRef.off(); todosRef = null; }
+        taskList.innerHTML = '';
+      }
+    });
+
+    // Add todo
+    btnAdd.addEventListener('click', addTodo);
+    taskInput.addEventListener('keypress', (e)=>{ if(e.key === 'Enter') addTodo(); });
+
+    async function addTodo(){
+      const text = taskInput.value.trim();
+      if(!text) return;
+      const user = auth.currentUser;
+      if(!user) return alert('Sign in first');
+      const newRef = db.ref('todos/' + user.uid).push();
+      await newRef.set({ text, done: false, createdAt: Date.now() });
+      taskInput.value = '';
+    }
+
+    function renderTodos(data){
+      taskList.innerHTML = '';
+      const keys = Object.keys(data);
+      if(keys.length === 0){
+        taskList.innerHTML = '<li class="small center">No todos yet</li>';
+        return;
+      }
+      // sort by createdAt ascending
+      keys.sort((a,b)=> (data[a].createdAt||0) - (data[b].createdAt||0));
+      keys.forEach(key=>{
+        const item = data[key];
+        const li = document.createElement('li');
+        li.className = 'task-item' + (item.done ? ' completed' : '');
+        const span = document.createElement('span');
+        span.className = 'task-text';
+        span.textContent = item.text || '';
+        span.addEventListener('click', async ()=>{
+          const user = auth.currentUser; if(!user) return;
+          const newVal = !(item.done || false);
+          await db.ref('todos/' + user.uid + '/' + key + '/done').set(newVal);
+        });
+        const del = document.createElement('button');
+        del.className = 'delete-btn';
+        del.textContent = 'Delete';
+        del.addEventListener('click', async ()=>{
+          if(!confirm('Delete this todo?')) return;
+          const user = auth.currentUser; if(!user) return;
+          await db.ref('todos/' + user.uid + '/' + key).remove();
+        });
+        li.appendChild(span);
+        li.appendChild(del);
+        taskList.appendChild(li);
+      });
+    }
+
+    // small helper to escape (not strictly necessary here, but safe)
+    function escapeHtml(s){ if(!s) return ''; return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+  </script>
+</body>
+</html>
